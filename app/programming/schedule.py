@@ -1,3 +1,6 @@
+from app.programming.delivery import find_current_by_revision, record_catalogue_event
+
+
 def initialize_schedule_schema(db):
     db.execute('''
         CREATE TABLE IF NOT EXISTS listings (
@@ -29,14 +32,11 @@ def set_current_revision(db, programme, revision_id):
         ON CONFLICT(programme) DO UPDATE SET revision_id = excluded.revision_id, enabled = 1
     ''', (programme, revision_id))
     _record_change(db, programme, revision_id, action)
+    record_catalogue_event(db, programme, revision_id, action)
 
 
 def get_current_listing(db, programme):
     return db.execute('SELECT * FROM listings WHERE programme = ?', (programme,)).fetchone()
-
-
-def find_current_by_revision(db, revision_id):
-    return db.execute('SELECT * FROM listings WHERE revision_id = ?', (revision_id,)).fetchone()
 
 
 def list_current_listings(db):
@@ -50,3 +50,6 @@ def disable_current_revisions(db, revision_ids):
             continue
         db.execute('UPDATE listings SET enabled = 0 WHERE revision_id = ?', (revision_id,))
         _record_change(db, listing['programme'], revision_id, 'disable')
+        # Public confirmation only reports down for revisions that are actually the
+        # current visible one at this point; revisions already replaced are skipped.
+        record_catalogue_event(db, listing['programme'], revision_id, 'down')

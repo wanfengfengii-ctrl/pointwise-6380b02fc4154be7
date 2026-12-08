@@ -1,6 +1,7 @@
 from app.archive.receipts import get_first_receipt, store_first_receipt
 from app.listening.entitlement import reconcile_source_obligation
 from app.programming.availability import apply_source_removal
+from app.programming.delivery import record_pending_hides
 from app.recordings.clearance import list_source_obligations, settle_open_obligation
 from app.recordings.storage import (
     BusinessError, delete_payload, get_source, payload_exists, require_identifier,
@@ -34,6 +35,13 @@ def _pending(request_id):
     return 202, {'status': 'pending', 'request_id': request_id}
 
 
+def record_pending_hides_for_request(public, source, request_id):
+    with source_transaction(source, write=False) as db:
+        withdrawal = _get_withdrawal(db, request_id)
+    if withdrawal is not None:
+        record_pending_hides(public, source, withdrawal['source_id'])
+
+
 def withdraw(public, source, request_id, source_id, checkpoint):
     require_identifier(request_id, 'invalid_request_id')
     require_identifier(source_id, 'invalid_source_id')
@@ -42,6 +50,7 @@ def withdraw(public, source, request_id, source_id, checkpoint):
         if existing is not None:
             if existing['source_id'] != source_id:
                 raise BusinessError(409, 'request_mismatch')
+            reserved = False
         else:
             instance = get_source(db, source_id)
             if instance is None:
@@ -50,13 +59,22 @@ def withdraw(public, source, request_id, source_id, checkpoint):
                 raise BusinessError(409, 'withdrawal_conflict')
             set_source_state(db, source_id, 'available', 'withdrawing')
             db.execute("INSERT INTO withdrawals VALUES (?, ?, 'pending')", (request_id, source_id))
+            reserved = True
 
-    if existing is None and checkpoint('after_withdraw_reserve', request_id):
+    if reserved:
+        # Pending review immediately hides every visible current revision that
+        # references this recording, before any deferred clearance work.
+        record_pending_hides(public, source, source_id)
+
+    if reserved and checkpoint('after_withdraw_reserve', request_id):
         return _pending(request_id)
     return reconcile_withdrawal(public, source, request_id, checkpoint)
 
 
 def reconcile_withdrawal(public, source, request_id, checkpoint):
+    # Backfill the hide ledger entry when a restart or lost reply resumes a pending
+    # withdrawal that never reached the recording step. The guard makes this idempotent.
+    record_pending_hides_for_request(public, source, request_id)
     with source_transaction(source, write=False) as db:
         withdrawal = _get_withdrawal(db, request_id)
         if withdrawal is None:

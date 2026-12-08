@@ -21,6 +21,12 @@ from app.listening.http import decode_audio, make_handler
 from app.listening.sessions import initialize_session_schema
 from app.programming.catalogue import catalogue
 from app.programming.dependencies import initialize_dependency_schema
+from app.programming.delivery import (
+    acknowledge as catalogue_acknowledge,
+    fetch_changes as catalogue_changes,
+    initialize_delivery_schema,
+    snapshot as catalogue_snapshot,
+)
 from app.programming.publication import publish
 from app.programming.schedule import initialize_schedule_schema
 from app.recordings.clearance import initialize_clearance_schema
@@ -47,6 +53,7 @@ def initialize(data_dir):
         initialize_receipt_schema(db)
         initialize_provenance_schema(db)
         initialize_shift_schema(db)
+        initialize_delivery_schema(db)
     return public, source
 
 
@@ -67,6 +74,9 @@ def build_service(data_dir, port=0, *, checkpoint=None, drop_reply=None):
         '/proof': lambda clips: proof(public, source, clips),
         '/publish': lambda programme, proof_id: publish(public, source, programme, proof_id),
         '/catalogue': lambda programme=None: catalogue(public, source, programme),
+        '/catalogue/snapshot': lambda receiver_id: catalogue_snapshot(public, source, receiver_id),
+        '/catalogue/changes': lambda receiver_id, batch_id: catalogue_changes(public, source, receiver_id, batch_id),
+        '/catalogue/ack': lambda receiver_id, batch_id: catalogue_acknowledge(public, source, receiver_id, batch_id),
         '/open': lambda request_id, revision_id: open_listening(public, source, request_id, revision_id, checkpoint),
         '/range': lambda session_id, start, end: read_range(public, source, session_id, start, end),
         '/close': lambda session_id: close_listening(public, session_id),

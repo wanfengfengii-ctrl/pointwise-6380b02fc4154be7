@@ -3,7 +3,7 @@ from app.archive.receipts import get_first_receipt, store_first_receipt
 from app.editing.revisions import get_revision
 from app.listening.sessions import activate_session, get_open_request, reject_open_request, reserve_request
 from app.programming.dependencies import list_revision_sources
-from app.programming.schedule import find_current_by_revision
+from app.programming.delivery import find_current_by_revision
 from app.recordings.clearance import decide_open
 from app.recordings.storage import BusinessError, require_identifier, transaction
 
