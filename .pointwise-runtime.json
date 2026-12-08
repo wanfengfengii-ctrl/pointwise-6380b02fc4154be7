@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "kind": "api",
+  "setup": [],
+  "start": ["sh", "-c", "[ \"$1\" = 127.0.0.1 ] || exit 2; exec python3 -B -m app.listening.runtime serve --data-dir \"${POINTWISE_DATA_DIR:-station-data}\" --port \"$2\"", "station", "${POINTWISE_HOST}", "${POINTWISE_PORT}"],
+  "readiness_path": "/ready",
+  "verify": ["python3", "-B", "check_project.py"],
+  "demo": ["python3", "-B", "-m", "app.listening.runtime", "demo", "--fixture", "examples/day.json"]
+}
